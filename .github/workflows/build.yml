@@ -32,13 +32,10 @@ jobs:
         shell: bash
         run: |
           SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-
           echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
-
           echo "$SDK/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
           echo "$SDK/platform-tools" >> "$GITHUB_PATH"
-
           test -x "$SDK/cmdline-tools/latest/bin/sdkmanager"
           "$SDK/cmdline-tools/latest/bin/sdkmanager" --version
 
@@ -52,6 +49,23 @@ jobs:
 
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+
+      - name: Fix Java Process conflict
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          p = Path("app/src/main/java/com/adaptivedpi/TunnelService.java")
+          s = p.read_text(encoding="utf-8")
+
+          if "import java.lang.Process;" not in s:
+              i = s.index(";") + 1
+              s = s[:i] + "\nimport java.lang.Process;\n" + s[i:]
+
+          p.write_text(s, encoding="utf-8")
+          print("Java Process conflict fixed")
+          PY
 
       - name: Build native libraries
         shell: bash
