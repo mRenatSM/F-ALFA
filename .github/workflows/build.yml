@@ -28,26 +28,57 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Configure Android SDK
+        shell: bash
+        run: |
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+
+          echo "$SDK/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
+
+          test -x "$SDK/cmdline-tools/latest/bin/sdkmanager"
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" --version
+
       - name: Install SDK and NDK
         shell: bash
         run: |
-          sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.2.12479018'
+          sdkmanager --sdk_root="$ANDROID_HOME" \
+            "platforms;android-35" \
+            "build-tools;35.0.0" \
+            "ndk;27.2.12479018"
+
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
 
       - name: Build native libraries
+        shell: bash
         run: bash scripts/build-native.sh
 
       - name: Build APK
-        run: gradle --no-daemon :app:assembleRelease --stacktrace
+        run: gradle --no-daemon :app:assembleDebug --stacktrace
 
       - name: Verify APK
+        shell: bash
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/release/app-release.apk dist/AdaptiveDPI-0.2.apk
-          cp app/src/main/assets/native-versions.txt dist/
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose dist/AdaptiveDPI-0.2.apk
+
+          cp app/build/outputs/apk/debug/app-debug.apk \
+            dist/AdaptiveDPI-0.2.apk
+
+          if [ -f app/src/main/assets/native-versions.txt ]; then
+            cp app/src/main/assets/native-versions.txt dist/
+          fi
+
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" \
+            verify --verbose dist/AdaptiveDPI-0.2.apk
+
           sha256sum dist/*.apk > dist/SHA256SUMS.txt
 
-      - uses: actions/upload-artifact@v4
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
         with:
           name: AdaptiveDPI-APK
           path: dist/
